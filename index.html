@@ -1,0 +1,849 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mod Drop</title>
+<meta name="description" content="Pick a channel, grab a file. Mods sorted into channels, ready to download.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 58 58'%3E%3Crect x='6' y='24' width='46' height='28' rx='6' fill='%23d98c45'/%3E%3Cpath d='M29 4v22M18 18l11 12 11-12' stroke='%23ffc93c' stroke-width='7' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+body { margin: 0; } [hidden] { display: none !important; } img { max-width: 100%; }
+/* Layout: jungle canopy header band, channel rail on the left, one channel's crate of mods on the right. Single committed dark look. */
+:root {
+  color-scheme: dark;
+  --bg: #0c1810;
+  --rail: #11231a;
+  --panel: #142a1d;
+  --panel-2: #1a3424;
+  --line: #29483a;
+  --fg: #ecf4e8;
+  --muted: #9fbba6;
+  --faint: #6f8f78;
+  --banana: #ffc93c;
+  --banana-ink: #2b2000;
+  --leaf: #4caf6a;
+  --leaf-hi: #5cc27b;
+  --leaf-deep: #1f5a35;
+  --sky: #4d8fe6;
+  --danger: #ff7d5e;
+  --display: "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
+  --body: "Nunito", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --r: 14px;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--fg); }
+body { font-family: var(--body); font-size: 15px; line-height: 1.5; min-height: 100%; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--banana); outline-offset: 2px; }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+/* Header */
+.top { position: relative; overflow: hidden; background: linear-gradient(180deg, #17331f, #12281a); border-bottom: 1px solid var(--line);
+  margin-top: calc(-1 * env(safe-area-inset-top, 0px)); padding-top: env(safe-area-inset-top, 0px); }
+.top .wrap { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding-block: 18px; position: relative; z-index: 1; }
+.leaves { position: absolute; right: -30px; top: -20px; width: 260px; height: 180px; pointer-events: none; opacity: .9; }
+.brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.brand svg { flex: none; }
+.brand h1 { font-family: var(--display); font-weight: 400; font-size: 2.3rem; line-height: 1; margin: 0; letter-spacing: .5px; }
+.brand h1 b { color: var(--banana); font-weight: 400; }
+.brand p { margin: 4px 0 0; color: var(--muted); font-weight: 700; }
+.top-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.gsearch { position: relative; }
+.gsearch input { width: min(320px, 70vw); background: rgba(0,0,0,.28); border: 1px solid var(--line); border-radius: 999px; padding: 10px 14px 10px 38px; }
+.gsearch svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.gsearch kbd { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); font-family: var(--mono); font-size: 11px; color: var(--faint); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+.role { background: var(--banana); color: var(--banana-ink); font-weight: 800; border-radius: 999px; padding: 7px 14px; font-size: .9rem; white-space: nowrap; }
+.role.visitor { background: var(--panel-2); color: var(--muted); }
+.statline { display: flex; gap: 16px; font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.statline b { color: var(--fg); }
+
+/* Shell */
+.shell { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: calc(100vh - 110px); }
+.rail { background: var(--rail); border-right: 1px solid var(--line); padding: 22px 14px; display: flex; flex-direction: column; gap: 8px; }
+.rail h2 { font-size: .78rem; text-transform: uppercase; letter-spacing: .12em; color: var(--muted); margin: 0 10px 6px; }
+.chan { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: transparent; border: 0; border-radius: 12px; padding: 9px 10px; color: var(--fg); font-weight: 700; }
+.chan:hover { background: var(--panel-2); }
+.chan .tile { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font-family: var(--display); font-size: 15px; color: #10170f; flex: none; }
+.chan .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chan .ct { font-family: var(--mono); font-size: 12px; background: rgba(0,0,0,.3); border-radius: 999px; padding: 1px 8px; }
+.chan[aria-current="true"] { background: var(--banana); color: var(--banana-ink); }
+.chan[aria-current="true"] .ct { background: rgba(0,0,0,.14); }
+.newchan { margin-top: 6px; border: 2px dashed var(--line); background: transparent; border-radius: 12px; padding: 10px; font-weight: 800; color: var(--muted); }
+.newchan:hover { color: var(--fg); border-color: var(--leaf); }
+.newform { display: grid; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+
+/* Main */
+main { padding-block: 28px 60px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+.chead { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.chead .tile { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font-family: var(--display); font-size: 28px; color: #10170f; flex: none; }
+.chead .txt { flex: 1; min-width: 200px; }
+.chead h2 { font-family: var(--display); font-weight: 400; font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.05; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.chead p { color: var(--muted); margin: 6px 0 0; max-width: 65ch; }
+.chead .meta { font-family: var(--mono); font-size: 12px; color: var(--faint); margin-top: 8px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.btn { border-radius: 12px; padding: 10px 16px; font-weight: 800; border: 1px solid var(--line); background: transparent; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.btn:hover { background: var(--panel-2); }
+.btn.go { background: var(--leaf); border-color: var(--leaf); color: #06140a; }
+.btn.go:hover { background: var(--leaf-hi); }
+.btn.yel { background: var(--banana); border-color: var(--banana); color: var(--banana-ink); }
+.btn.bad { color: var(--danger); }
+.btn.bad.solid { background: var(--danger); border-color: var(--danger); color: #2a0a02; }
+.btn.sm { padding: 7px 11px; font-size: .88rem; border-radius: 10px; }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+
+.field { display: grid; gap: 5px; }
+.field label { font-weight: 800; font-size: .88rem; }
+.field small { color: var(--faint); }
+.inp { width: 100%; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.inp:focus { border-color: var(--leaf); outline: none; }
+textarea.inp { resize: vertical; min-height: 70px; }
+.row2 { display: grid; grid-template-columns: 1fr 140px; gap: 10px; }
+
+/* Composer */
+.composer { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; background: transparent; border: 0; padding: 14px; font-weight: 800; color: var(--muted); border-bottom: 3px solid transparent; }
+.tabs button[aria-selected="true"] { color: var(--fg); border-bottom-color: var(--banana); }
+.pane { padding: 18px; display: grid; gap: 14px; }
+.drop { border: 2px dashed var(--leaf); border-radius: 14px; padding: 26px 16px; text-align: center; display: grid; gap: 8px; justify-items: center; background: rgba(76,175,106,.05); transition: background .15s; }
+.drop.over { background: rgba(76,175,106,.16); }
+.drop strong { font-size: 1.1rem; }
+.drop span { color: var(--muted); font-size: .9rem; max-width: 60ch; }
+.queue { display: grid; gap: 6px; }
+.qi { display: flex; align-items: center; gap: 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.qi .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.qi .sz { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.qi button { background: transparent; border: 0; color: var(--muted); padding: 2px 6px; border-radius: 6px; }
+.qi button:hover { color: var(--danger); }
+.bundle { background: rgba(255,201,60,.08); border: 1px solid rgba(255,201,60,.35); border-radius: 12px; padding: 10px 12px; display: grid; gap: 8px; font-size: .92rem; }
+.progress { font-family: var(--mono); font-size: 12px; color: var(--banana); }
+.bar { height: 6px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--banana); transition: width .2s; }
+
+/* Toolbar + list */
+.toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.toolbar .search { flex: 1; min-width: 200px; }
+.seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 3px; }
+.seg button { background: transparent; border: 0; border-radius: 9px; padding: 6px 12px; font-weight: 800; color: var(--muted); font-size: .9rem; }
+.seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); }
+select.inp { width: auto; }
+
+.list { display: grid; gap: 10px; }
+.card { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; }
+.card.pinned { border-color: rgba(255,201,60,.55); }
+.ftile { width: 52px; height: 60px; position: relative; border-radius: 8px 16px 8px 8px; display: grid; align-items: end; justify-items: center; padding-bottom: 7px; font-family: var(--mono); font-weight: 700; font-size: 11px; letter-spacing: .06em; }
+.ftile.zip { background: var(--banana); color: var(--banana-ink); }
+.ftile.link { background: var(--sky); color: #04122b; }
+.ftile::after { content: ""; position: absolute; top: 0; right: 0; width: 16px; height: 16px; background: rgba(255,255,255,.45); border-radius: 0 16px 0 8px; }
+.card h3 { margin: 0; font-size: 1.08rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; overflow-wrap: anywhere; }
+.pill { font-family: var(--mono); font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; border: 1px solid var(--line); color: var(--muted); }
+.pill.new { background: var(--leaf); border-color: var(--leaf); color: #06140a; }
+.pill.pin { color: var(--banana); border-color: rgba(255,201,60,.5); }
+.pill.chn { color: var(--fg); }
+.card .note { color: var(--muted); margin: 3px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.card .meta { font-family: var(--mono); font-size: 12px; color: var(--faint); margin-top: 5px; display: flex; gap: 12px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.card .acts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.card form { grid-column: 1 / -1; display: grid; gap: 10px; }
+.sharerow { margin-top: 14px; display: grid; gap: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.sharerow .lbl { color: var(--muted); font-weight: 700; font-size: .9rem; }
+.sharebox { display: flex; gap: 8px; }
+.sharebox .inp { font-family: var(--mono); font-size: 13px; min-width: 0; }
+.confirmrow { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: rgba(255,125,94,.1); border: 1px solid rgba(255,125,94,.4); border-radius: 10px; padding: 8px 10px; }
+.confirmrow span { flex: 1; min-width: 180px; font-weight: 700; }
+
+.empty { text-align: center; padding: 44px 16px; border: 2px dashed var(--line); border-radius: 18px; color: var(--muted); display: grid; gap: 8px; justify-items: center; }
+.empty strong { color: var(--fg); font-family: var(--display); font-weight: 400; font-size: 1.5rem; }
+.notice { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; color: var(--muted); }
+.group-h { font-family: var(--display); font-weight: 400; font-size: 1.2rem; margin: 8px 0 0; color: var(--muted); }
+
+/* Modal + toast + drag overlay */
+.scrim { position: fixed; inset: 0; background: rgba(3,10,5,.7); display: grid; place-items: center; z-index: 50; padding: 16px; }
+.modal { width: min(460px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 20px; display: grid; gap: 14px; }
+.modal h3 { font-family: var(--display); font-weight: 400; font-size: 1.5rem; margin: 0; }
+.swatches { display: flex; gap: 8px; flex-wrap: wrap; }
+.sw { width: 30px; height: 30px; border-radius: 9px; border: 2px solid transparent; }
+.sw[aria-pressed="true"] { border-color: var(--fg); box-shadow: 0 0 0 2px var(--bg) inset; }
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--fg); color: var(--bg); font-weight: 800; padding: 10px 16px; border-radius: 12px; z-index: 60; max-width: calc(100% - 32px); }
+.toast.err { background: var(--danger); color: #2a0a02; }
+.dragcover { position: fixed; inset: 0; z-index: 40; background: rgba(12,24,16,.86); border: 4px dashed var(--banana); display: grid; place-items: center; pointer-events: none; }
+.dragcover strong { font-family: var(--display); font-weight: 400; font-size: 2.2rem; color: var(--banana); text-align: center; padding: 16px; }
+
+@media (max-width: 820px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line); padding: 12px max(16px, env(safe-area-inset-left, 0px)); align-items: center; }
+  .rail h2 { display: none; }
+  .chan { width: auto; flex: none; }
+  .chan .nm { max-width: 150px; }
+  .newchan { margin-top: 0; flex: none; }
+  .newform { flex: none; width: 240px; }
+  .card { grid-template-columns: 44px minmax(0, 1fr); }
+  .ftile { width: 44px; height: 52px; }
+  .card .acts { grid-column: 1 / -1; justify-content: flex-start; }
+  .row2 { grid-template-columns: 1fr; }
+  .statline { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="top">
+  <svg class="leaves" viewBox="0 0 260 180" aria-hidden="true">
+    <path d="M260 10 C190 0 120 20 60 70 C130 60 200 55 260 70 Z" fill="#1f5a35"/>
+    <path d="M260 60 C215 60 175 95 160 150 C200 120 235 110 260 112 Z" fill="#2a6e43"/>
+    <path d="M70 68 C140 52 205 48 260 58" stroke="#3f8a58" stroke-width="2" fill="none"/>
+    <path d="M200 -10 C230 30 240 70 236 120 C250 80 262 40 262 0 Z" fill="#17482a"/>
+  </svg>
+  <div class="wrap">
+    <div class="brand">
+      <svg width="58" height="58" viewBox="0 0 58 58" aria-hidden="true">
+        <rect x="6" y="24" width="46" height="28" rx="6" fill="#d98c45"/>
+        <rect x="6" y="24" width="46" height="9" rx="4" fill="#e9a35c"/>
+        <rect x="6" y="38" width="46" height="2.5" fill="#b56f31"/>
+        <path d="M29 4 v22" stroke="#ffc93c" stroke-width="7" stroke-linecap="round"/>
+        <path d="M18 18 L29 30 L40 18" stroke="#ffc93c" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <h1>Mod <b>Drop</b></h1>
+        <p>Pick a channel, grab a file.</p>
+      </div>
+    </div>
+    <div class="top-tools">
+      <div class="statline" id="stats"></div>
+      <div class="gsearch">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="gq" type="search" placeholder="Search every channel" aria-label="Search every channel" autocomplete="off">
+        <kbd>/</kbd>
+      </div>
+      <span class="role visitor" id="role">Visitor</span>
+      <button class="btn sm" id="ownerBtn" type="button">Owner sign-in</button>
+    </div>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="rail" aria-label="Channels">
+    <h2>Channels</h2>
+    <div id="chanList" style="display:contents"></div>
+    <button class="newchan" id="newChanBtn" hidden>+ New channel</button>
+    <form class="newform" id="newChanForm" hidden>
+      <input class="inp" id="newChanName" placeholder="Channel name" maxlength="40" required>
+      <div style="display:flex; gap:6px">
+        <button class="btn go sm" type="submit">Create</button>
+        <button class="btn sm" type="button" id="newChanCancel">Cancel</button>
+      </div>
+    </form>
+  </nav>
+
+  <main class="wrap" id="main">
+    <section id="chanHead"></section>
+
+    <section class="composer" id="composer" hidden>
+      <div class="tabs" role="tablist">
+        <button role="tab" id="tabUpload" aria-selected="true">Upload a file</button>
+        <button role="tab" id="tabLink" aria-selected="false">Post a link</button>
+      </div>
+      <div class="pane" id="paneUpload">
+        <div class="drop" id="drop">
+          <strong>Drop mods here</strong>
+          <span>.zip files post as they are. Loose .dll, .apk, .rar or any other files get zipped for you automatically.</span>
+          <button class="btn go" type="button" id="pickBtn">Choose files</button>
+          <input type="file" id="picker" multiple hidden>
+        </div>
+        <div class="queue" id="queue"></div>
+        <div class="bundle" id="bundleBox" hidden>
+          <span id="bundleMsg"></span>
+          <input class="inp" id="bundleName" placeholder="Bundle name">
+        </div>
+        <div class="row2">
+          <div class="field"><label for="upNote">Note <small>(optional)</small></label><input class="inp" id="upNote" placeholder="What it does, install steps"></div>
+          <div class="field"><label for="upVer">Version</label><input class="inp" id="upVer" placeholder="v2.1"></div>
+        </div>
+        <div id="upProg" hidden><div class="progress" id="upProgTxt"></div><div class="bar"><i id="upBar"></i></div></div>
+        <div><button class="btn yel" id="upGo" disabled>Post to channel</button></div>
+      </div>
+      <form class="pane" id="paneLink" hidden>
+        <div class="field"><label for="lkName">Name</label><input class="inp" id="lkName" placeholder="Gilla Menu v3" required maxlength="120"></div>
+        <div class="field"><label for="lkUrl">Download link</label><input class="inp" id="lkUrl" type="url" placeholder="https://www.mediafire.com/…" required><small>Must start with https://. Use this for files over 50 MB or ones hosted elsewhere.</small></div>
+        <div class="row2">
+          <div class="field"><label for="lkNote">Note <small>(optional)</small></label><input class="inp" id="lkNote" placeholder="What it does, install steps"></div>
+          <div class="field"><label for="lkVer">Version</label><input class="inp" id="lkVer" placeholder="v3.0"></div>
+        </div>
+        <div><button class="btn yel" type="submit">Post link</button></div>
+      </form>
+    </section>
+
+    <section class="toolbar" id="toolbar" hidden>
+      <input class="inp search" id="q" type="search" placeholder="Search this channel" aria-label="Search this channel" autocomplete="off">
+      <div class="seg" id="kindSeg">
+        <button data-k="all" aria-pressed="true">All</button>
+        <button data-k="file" aria-pressed="false">Files</button>
+        <button data-k="link" aria-pressed="false">Links</button>
+      </div>
+      <select class="inp" id="sort" aria-label="Sort">
+        <option value="new">Newest</option>
+        <option value="az">A to Z</option>
+      </select>
+    </section>
+
+    <section class="list" id="list"></section>
+  </main>
+</div>
+
+<div class="scrim" id="modal" hidden>
+  <form class="modal" id="modalForm">
+    <h3 id="mTitle">Edit channel</h3>
+    <div class="field"><label for="mName">Name</label><input class="inp" id="mName" maxlength="40" required></div>
+    <div class="field"><label for="mDesc">Description <small>(optional)</small></label><textarea class="inp" id="mDesc" maxlength="300" placeholder="What goes in this channel"></textarea></div>
+    <div class="field"><label>Color</label><div class="swatches" id="mSw"></div></div>
+    <div class="actions"><button class="btn yel" type="submit">Save</button><button class="btn" type="button" id="mCancel">Cancel</button></div>
+  </form>
+</div>
+<div class="dragcover" id="dragcover" hidden><strong>Drop to add to this channel</strong></div>
+<div class="toast" id="toast" hidden></div>
+<div class="scrim" id="authModal" hidden>
+  <form class="modal" id="authForm">
+    <h3>Owner sign-in</h3>
+    <p style="margin:0;color:var(--muted)">Posting saves straight into this site's GitHub repo. Paste a GitHub token that can write to <b id="repoName" style="color:var(--fg)"></b>.</p>
+    <ol style="margin:0;padding-left:20px;color:var(--muted);display:grid;gap:4px">
+      <li>Open <a id="tokLink" style="color:var(--banana)" target="_blank" rel="noopener noreferrer" href="https://github.com/settings/personal-access-tokens/new">GitHub's new token page</a>.</li>
+      <li>Under Repository access, pick <b>Only select repositories</b> and choose this repo.</li>
+      <li>Under Permissions, set <b>Contents</b> to <b>Read and write</b>, then generate it.</li>
+    </ol>
+    <div class="field"><label for="tokIn">Token</label><input class="inp" id="tokIn" type="password" autocomplete="off" placeholder="github_pat_…" required></div>
+    <small style="color:var(--faint)">The token stays in this browser only. Use this on your own device, and sign out on shared computers.</small>
+    <div class="actions"><button class="btn yel" type="submit">Sign in</button><button class="btn" type="button" id="authCancel">Cancel</button></div>
+  </form>
+</div>
+
+<script>
+(() => {
+const COLORS = ["#ffc93c", "#5cc27b", "#4d8fe6", "#ff8f5e", "#c58cff", "#56d3c9", "#ff6fa5", "#d8e06a"];
+const MAX = 50 * 1024 * 1024; // GitHub's contents API handles files up to about this size
+const WEEK = 7 * 864e5;
+const TOKEN_KEY = "moddrop.token";
+const $ = (id) => document.getElementById(id);
+
+// Which repo this site lives in: <owner>.github.io/<repo>/
+const GH = (() => {
+  const m = location.hostname.match(/^([^.]+)\.github\.io$/i);
+  const owner = m ? m[1] : "quazarm24-creator";
+  const seg = location.pathname.split("/").filter(Boolean)[0];
+  const repo = m ? (seg && !seg.includes(".") ? seg : owner + ".github.io") : "mod-drop";
+  return { owner, repo, branch: "main", token: null };
+})();
+
+const S = {
+  db: true, editor: false, owner: false,
+  channels: [], files: [], chLoaded: false, loadErr: false,
+  cur: null, q: "", gq: "", kind: "all", sort: "new",
+  queue: [], busy: false, editing: null, confirming: null, sharing: null, modalFor: null, modalColor: COLORS[0], slow: false,
+};
+
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "text") el.textContent = v;
+    else if (k === "style") el.style.cssText = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) el.append(c.nodeType ? c : String(c));
+  return el;
+}
+const fmtSize = (n) => !n ? "" : n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(0) + " KB" : (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + " MB";
+function fmtDate(t) {
+  if (!t) return "";
+  const d = Date.now() - t;
+  if (d < 6e4) return "just now";
+  if (d < 36e5) return Math.floor(d / 6e4) + " min ago";
+  if (d < 864e5) return Math.floor(d / 36e5) + " h ago";
+  if (d < WEEK) { const n = Math.floor(d / 864e5); return n + (n === 1 ? " day ago" : " days ago"); }
+  return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+const safeUrl = (u) => { try { const x = new URL(u); return x.protocol === "https:" ? x.href : null; } catch { return null; } };
+const zipName = (n) => /\.zip$/i.test(n) ? n : n.replace(/\.[^./\\]+$/, "") + ".zip";
+const initial = (n) => (n || "?").trim().charAt(0).toUpperCase() || "?";
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const slug = (n) => n.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80) || "mod.zip";
+
+let toastT;
+function toast(msg, err) {
+  const t = $("toast"); t.textContent = msg; t.className = "toast" + (err ? " err" : ""); t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), err ? 5200 : 3200);
+}
+
+// ---------- GitHub storage ----------
+function bytesToB64(u8) {
+  let s = "";
+  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function b64ToBytes(s) {
+  const bin = atob(s.replace(/\s+/g, ""));
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+const blobToB64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+
+async function api(path, opts = {}) {
+  const r = await fetch("https://api.github.com/repos/" + GH.owner + "/" + GH.repo + path, {
+    ...opts, cache: "no-store",
+    headers: { Accept: "application/vnd.github+json", Authorization: "Bearer " + GH.token, ...(opts.body ? { "Content-Type": "application/json" } : {}) },
+  });
+  if (!r.ok) { const e = new Error("GitHub " + r.status); e.status = r.status; try { e.body = await r.json(); } catch {} throw e; }
+  return r.status === 204 ? null : r.json();
+}
+async function readRemote() {
+  try {
+    const j = await api("/contents/data/mods.json?ref=" + GH.branch);
+    return { data: JSON.parse(new TextDecoder().decode(b64ToBytes(j.content))), sha: j.sha };
+  } catch (e) {
+    if (e.status === 404) return { data: { channels: [], files: [] }, sha: null };
+    throw e;
+  }
+}
+// Read the latest data, apply a change, write it back. Retries if someone else saved in between.
+async function mutate(fn, message) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, sha } = await readRemote();
+    data.channels = data.channels || []; data.files = data.files || [];
+    fn(data);
+    const body = { message, branch: GH.branch, content: bytesToB64(new TextEncoder().encode(JSON.stringify(data, null, 2) + "\n")) };
+    if (sha) body.sha = sha;
+    try {
+      await api("/contents/data/mods.json", { method: "PUT", body: JSON.stringify(body) });
+      apply(data); return;
+    } catch (e) { if (e.status !== 409 && e.status !== 422) throw e; }
+  }
+  throw new Error("conflict");
+}
+async function removePath(path, sha) {
+  if (!path) return;
+  try {
+    if (!sha) sha = (await api("/contents/" + path.split("/").map(encodeURIComponent).join("/") + "?ref=" + GH.branch)).sha;
+    await api("/contents/" + path.split("/").map(encodeURIComponent).join("/"), { method: "DELETE", body: JSON.stringify({ message: "Remove " + path, sha, branch: GH.branch }) });
+  } catch (e) { if (e.status !== 404) throw e; }
+}
+function writeErr(e) {
+  if (e && (e.status === 401 || e.status === 403)) return "GitHub refused the save. Check that your token can write Contents on " + GH.repo + ".";
+  if (e && e.message === "conflict") return "Someone else saved at the same time. Try again.";
+  if (e && e.status === 413) return "That file is too big for GitHub. Post a link instead.";
+  return "That didn't save. Check your connection and try again.";
+}
+function apply(data) {
+  S.channels = (data.channels || []).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+  S.files = data.files || [];
+  S.chLoaded = true;
+  route();
+}
+const pending = () => toast("Saved. The public site catches up in about a minute.");
+
+// ---------- derived data ----------
+function filesIn(chId) { return S.files.filter((f) => f.channel === chId); }
+function sortFiles(list) {
+  const by = {
+    new: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+    az: (a, b) => (a.name || "").localeCompare(b.name || ""),
+  }[S.sort] || ((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return list.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || by(a, b));
+}
+const matches = (f, q) => !q || [f.name, f.note, f.version, f.host].some((s) => (s || "").toLowerCase().includes(q));
+
+// ---------- render ----------
+function renderStats() {
+  const bytes = S.files.reduce((a, f) => a + (f.size || 0), 0);
+  $("stats").replaceChildren(
+    h("span", {}, h("b", { text: S.files.length }), " mods"),
+    h("span", {}, h("b", { text: S.channels.length }), " channels"),
+    bytes ? h("span", {}, h("b", { text: fmtSize(bytes) }), " hosted") : null);
+}
+function renderRail() {
+  $("chanList").replaceChildren(...S.channels.map((c) => h("button", {
+    class: "chan", "aria-current": c.id === S.cur ? "true" : "false",
+    onclick: () => { S.gq = ""; $("gq").value = ""; location.hash = "ch-" + c.id; if (location.hash === "#ch-" + c.id) select(c.id); },
+  }, h("span", { class: "tile", style: "background:" + (c.color || COLORS[0]), text: initial(c.name) }),
+     h("span", { class: "nm", text: c.name || "Untitled" }),
+     h("span", { class: "ct", text: filesIn(c.id).length }))));
+  $("newChanBtn").hidden = !S.editor || !$("newChanForm").hidden;
+}
+function renderRole() {
+  const role = $("role");
+  role.textContent = S.editor ? "You own this" : "Visitor";
+  role.className = "role" + (S.editor ? "" : " visitor");
+  $("ownerBtn").textContent = S.editor ? "Sign out" : "Owner sign-in";
+}
+
+function render() {
+  renderStats(); renderRail(); renderRole();
+  const head = $("chanHead"), list = $("list");
+  const ch = S.channels.find((c) => c.id === S.cur);
+
+  if (!S.chLoaded) {
+    head.replaceChildren(); $("toolbar").hidden = true; $("composer").hidden = true;
+    list.replaceChildren(h("div", { class: "notice", text: S.loadErr ? "Couldn't load the mod list. Refresh to try again." : "Loading channels…" }));
+    return;
+  }
+  if (S.gq) {
+    head.replaceChildren(h("div", { class: "chead" }, h("div", { class: "txt" },
+      h("h2", { text: "Search" }), h("p", { text: "Results for “" + S.gq + "” in every channel" }))));
+    $("toolbar").hidden = true; $("composer").hidden = true;
+    const q = S.gq.toLowerCase();
+    const groups = S.channels.map((c) => [c, sortFiles(filesIn(c.id).filter((f) => matches(f, q)))]).filter(([, fs]) => fs.length);
+    if (S.editing) return;
+    list.replaceChildren(...(groups.length ? groups.flatMap(([c, fs]) => [h("h3", { class: "group-h", text: c.name }), ...fs.map(card)])
+      : [h("div", { class: "empty" }, h("strong", { text: "No matches" }), h("span", { text: "Try a shorter word, or a version like v2." }))]));
+    return;
+  }
+  if (!S.channels.length) {
+    head.replaceChildren(); $("toolbar").hidden = true; $("composer").hidden = true;
+    list.replaceChildren(h("div", { class: "empty" },
+      h("strong", { text: S.editor ? "Make your first channel" : "No channels yet" }),
+      h("span", { text: S.editor ? "Channels group mods by game or menu. Use “+ New channel” to start one." : "The owner hasn't added any mods yet. Check back soon." })));
+    return;
+  }
+  if (!ch) return;
+
+  const fs = filesIn(ch.id);
+  const bytes = fs.reduce((a, f) => a + (f.size || 0), 0);
+  head.replaceChildren(h("div", { class: "chead" },
+    h("span", { class: "tile", style: "background:" + (ch.color || COLORS[0]), text: initial(ch.name) }),
+    h("div", { class: "txt" },
+      h("h2", { text: ch.name }),
+      ch.desc ? h("p", { text: ch.desc }) : null,
+      h("div", { class: "meta", text: [fs.length + (fs.length === 1 ? " mod" : " mods"), bytes ? fmtSize(bytes) + " hosted" : ""].filter(Boolean).join("  ·  ") })),
+    h("div", { class: "actions" },
+      h("button", { class: "btn", onclick: () => { S.sharing = S.sharing === ch.id ? null : ch.id; render(); } }, S.sharing === ch.id ? "Hide link" : "Channel link"),
+      S.editor ? h("button", { class: "btn yel", onclick: () => { $("composer").hidden = !$("composer").hidden; render(); } }, $("composer").hidden ? "+ Add mod" : "Close") : null,
+      S.editor ? h("button", { class: "btn", onclick: () => openModal(ch) }, "Edit channel") : null,
+      S.editor ? h("button", { class: "btn bad", onclick: () => { S.confirming = "ch:" + ch.id; render(); } }, "Delete") : null)));
+  if (S.sharing === ch.id) head.append(shareRow(ch));
+  if (S.confirming === "ch:" + ch.id) {
+    head.append(h("div", { class: "confirmrow", style: "margin-top:14px" },
+      h("span", { text: "Delete “" + ch.name + "” and its " + fs.length + " mods for good? Uploaded files are removed too." }),
+      h("button", { class: "btn bad solid sm", onclick: () => deleteChannel(ch) }, "Delete channel"),
+      h("button", { class: "btn sm", onclick: () => { S.confirming = null; render(); } }, "Cancel")));
+  }
+  if (!S.editor) $("composer").hidden = true;
+  $("toolbar").hidden = fs.length === 0;
+  if (S.editing) return;
+
+  const q = S.q.toLowerCase();
+  const shown = sortFiles(fs.filter((f) => (S.kind === "all" || f.kind === S.kind) && matches(f, q)));
+  if (!fs.length) {
+    list.replaceChildren(h("div", { class: "empty" },
+      h("strong", { text: "Nothing in here yet" }),
+      h("span", { text: S.editor ? "Drop a mod anywhere on this page, or use “+ Add mod”." : "No mods posted in this channel yet." })));
+  } else if (!shown.length) {
+    list.replaceChildren(h("div", { class: "notice", text: "No mods match that search." }));
+  } else list.replaceChildren(...shown.map(card));
+}
+
+function channelLink(ch) { return location.origin + location.pathname + "#ch-" + ch.id; }
+function shareRow(ch) {
+  const url = channelLink(ch);
+  const inp = h("input", { class: "inp", id: "shareUrl", readonly: true, value: url, "aria-label": "Link to " + ch.name, onfocus: (e) => e.target.select() });
+  return h("div", { class: "sharerow" },
+    h("span", { class: "lbl", text: "Anyone with this link lands straight on " + ch.name + ":" }),
+    h("div", { class: "sharebox" }, inp,
+      h("button", { class: "btn go sm", onclick: (e) => {
+        const b = e.currentTarget;
+        const ok = () => { b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1600); };
+        const fallback = () => { inp.focus(); inp.select(); toast("Press Ctrl+C to copy the link"); };
+        try { navigator.clipboard.writeText(url).then(ok, fallback); } catch { fallback(); }
+      } }, "Copy")));
+}
+
+function card(f) {
+  const isNew = f.createdAt && Date.now() - f.createdAt < WEEK;
+  const el = h("article", { class: "card" + (f.pinned ? " pinned" : "") });
+  const url = f.kind === "link" ? safeUrl(f.url) : null;
+  const dlBtn = f.kind === "link"
+    ? (url ? h("a", { class: "btn go", href: url, target: "_blank", rel: "noopener noreferrer" }, "Open on " + (f.host || hostOf(url)) + " ↗") : h("span", { class: "pill", text: "Bad link" }))
+    : h("a", { class: "btn go", href: f.path, download: f.file || zipName(f.name) }, "Download");
+  const tools = S.editor ? [
+    h("button", { class: "btn sm", onclick: () => patch(f, { pinned: !f.pinned }) }, f.pinned ? "Unpin" : "Pin"),
+    h("button", { class: "btn sm", onclick: () => { S.editing = f.id; S.confirming = null; editForm(el, f); } }, "Edit"),
+    h("button", { class: "btn sm bad", onclick: () => { S.confirming = "f:" + f.id; S.editing = null; render(); } }, "Delete"),
+  ] : [];
+  el.append(
+    h("div", { class: "ftile " + (f.kind === "link" ? "link" : "zip"), text: f.kind === "link" ? "LINK" : "ZIP" }),
+    h("div", { style: "min-width:0" },
+      h("h3", {}, h("span", { text: f.name || "Untitled" }),
+        f.version ? h("span", { class: "pill", text: f.version }) : null,
+        f.pinned ? h("span", { class: "pill pin", text: "Pinned" }) : null,
+        isNew ? h("span", { class: "pill new", text: "New" }) : null),
+      f.note ? h("p", { class: "note", text: f.note }) : null,
+      h("div", { class: "meta" },
+        f.kind === "link" ? h("span", { text: f.host || hostOf(f.url) }) : h("span", { text: fmtSize(f.size) }),
+        h("span", { text: fmtDate(f.createdAt), title: f.createdAt ? new Date(f.createdAt).toLocaleString() : "" }))),
+    h("div", { class: "acts" }, dlBtn, ...tools));
+  if (S.confirming === "f:" + f.id) {
+    el.append(h("div", { class: "confirmrow" },
+      h("span", { text: "Delete “" + f.name + "” for good?" }),
+      h("button", { class: "btn bad solid sm", onclick: () => deleteFile(f) }, "Delete"),
+      h("button", { class: "btn sm", onclick: () => { S.confirming = null; render(); } }, "Cancel")));
+  }
+  return el;
+}
+
+function editForm(el, f) {
+  const name = h("input", { class: "inp", value: f.name || "", maxlength: "120", required: true, id: "e-name-" + f.id });
+  const ver = h("input", { class: "inp", value: f.version || "", maxlength: "30", id: "e-ver-" + f.id });
+  const note = h("textarea", { class: "inp", maxlength: "1000", id: "e-note-" + f.id }); note.value = f.note || "";
+  const url = f.kind === "link" ? h("input", { class: "inp", type: "url", value: f.url || "", required: true, id: "e-url-" + f.id }) : null;
+  el.querySelector("form")?.remove();
+  el.append(h("form", { onsubmit: async (e) => {
+    e.preventDefault();
+    const p = { name: name.value.trim(), version: ver.value.trim(), note: note.value.trim(), updatedAt: Date.now() };
+    if (url) { const u = safeUrl(url.value.trim()); if (!u) return toast("Links must start with https://", true); p.url = u; p.host = hostOf(u); }
+    if (!p.name) return toast("Give it a name first.", true);
+    S.editing = null; await patch(f, p);
+  } },
+    h("div", { class: "row2" }, h("div", { class: "field" }, h("label", { for: name.id, text: "Name" }), name), h("div", { class: "field" }, h("label", { for: ver.id, text: "Version" }), ver)),
+    url ? h("div", { class: "field" }, h("label", { for: url.id, text: "Link" }), url) : null,
+    h("div", { class: "field" }, h("label", { for: note.id, text: "Note" }), note),
+    h("div", { class: "actions" }, h("button", { class: "btn yel sm", type: "submit" }, "Save"), h("button", { class: "btn sm", type: "button", onclick: () => { S.editing = null; render(); } }, "Cancel"))));
+  name.focus();
+}
+
+// ---------- writes ----------
+async function patch(f, p) {
+  try { await mutate((d) => { const x = d.files.find((y) => y.id === f.id); if (x) Object.assign(x, p); }, "Update " + f.name); pending(); }
+  catch (e) { toast(writeErr(e), true); }
+  render();
+}
+async function deleteFile(f) {
+  S.confirming = null;
+  try {
+    await mutate((d) => { d.files = d.files.filter((y) => y.id !== f.id); }, "Delete " + f.name);
+    if (f.kind === "file") await removePath(f.path, f.sha);
+    toast("Deleted " + f.name);
+  } catch (e) { toast(writeErr(e), true); }
+  render();
+}
+async function deleteChannel(ch) {
+  S.confirming = null;
+  const gone = filesIn(ch.id);
+  try {
+    await mutate((d) => { d.channels = d.channels.filter((c) => c.id !== ch.id); d.files = d.files.filter((y) => y.channel !== ch.id); }, "Delete channel " + ch.name);
+    for (const f of gone) if (f.kind === "file") await removePath(f.path, f.sha).catch(() => {});
+    location.hash = "";
+    route();
+    toast("Deleted " + ch.name);
+  } catch (e) { toast(writeErr(e), true); }
+}
+
+function openModal(ch) {
+  S.modalFor = ch.id; S.modalColor = ch.color || COLORS[0];
+  $("mName").value = ch.name || ""; $("mDesc").value = ch.desc || "";
+  drawSwatches(); $("modal").hidden = false; $("mName").focus();
+}
+function drawSwatches() {
+  $("mSw").replaceChildren(...COLORS.map((c) => h("button", { type: "button", class: "sw", style: "background:" + c, "aria-label": "Color " + c, "aria-pressed": c === S.modalColor ? "true" : "false", onclick: () => { S.modalColor = c; drawSwatches(); } })));
+}
+$("mCancel").onclick = () => ($("modal").hidden = true);
+$("modal").addEventListener("click", (e) => { if (e.target === $("modal")) $("modal").hidden = true; });
+$("modalForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("mName").value.trim(); if (!name) return;
+  $("modal").hidden = true;
+  const id = S.modalFor, desc = $("mDesc").value.trim(), color = S.modalColor;
+  try { await mutate((d) => { const c = d.channels.find((x) => x.id === id); if (c) Object.assign(c, { name, desc, color }); }, "Edit channel " + name); pending(); }
+  catch (err) { toast(writeErr(err), true); }
+});
+
+$("newChanBtn").onclick = () => { $("newChanForm").hidden = false; $("newChanBtn").hidden = true; $("newChanName").focus(); };
+$("newChanCancel").onclick = () => { $("newChanForm").hidden = true; $("newChanBtn").hidden = !S.editor; };
+$("newChanForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = $("newChanName").value.trim(); if (!name) return;
+  const id = newId();
+  try {
+    await mutate((d) => d.channels.push({ id, name, desc: "", color: COLORS[d.channels.length % COLORS.length], createdAt: Date.now() }), "New channel " + name);
+    $("newChanName").value = ""; $("newChanForm").hidden = true;
+    location.hash = "ch-" + id;
+    pending();
+  } catch (err) { toast(writeErr(err), true); }
+});
+
+// ---------- composer ----------
+function setTab(t) {
+  $("tabUpload").setAttribute("aria-selected", t === "up"); $("tabLink").setAttribute("aria-selected", t === "link");
+  $("paneUpload").hidden = t !== "up"; $("paneLink").hidden = t !== "link";
+}
+$("tabUpload").onclick = () => setTab("up");
+$("tabLink").onclick = () => setTab("link");
+$("pickBtn").onclick = () => $("picker").click();
+$("picker").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+const drop = $("drop");
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove("over"); $("dragcover").hidden = true; addFiles(e.dataTransfer.files); });
+
+function addFiles(list) {
+  if (!S.editor || !S.cur) return;
+  for (const f of list) if (f.size > 0) S.queue.push(f);
+  $("composer").hidden = false; setTab("up"); drawQueue(); render();
+}
+function plan() {
+  return { zips: S.queue.filter((f) => /\.zip$/i.test(f.name)), loose: S.queue.filter((f) => !/\.zip$/i.test(f.name)) };
+}
+function drawQueue() {
+  const { loose } = plan();
+  $("queue").replaceChildren(...S.queue.map((f, i) => h("div", { class: "qi" },
+    h("span", { class: "nm", text: f.name }), h("span", { class: "sz", text: fmtSize(f.size) }),
+    h("button", { type: "button", "aria-label": "Remove " + f.name, onclick: () => { S.queue.splice(i, 1); drawQueue(); } }, "✕"))));
+  $("bundleBox").hidden = !loose.length;
+  if (loose.length) {
+    $("bundleMsg").textContent = loose.length === 1
+      ? "“" + loose[0].name + "” isn't a .zip, so it'll be zipped before posting. Name of the zip:"
+      : loose.length + " loose files will be zipped together into one download. Name of the zip:";
+    if (!$("bundleName").value) $("bundleName").value = loose.length === 1 ? zipName(loose[0].name) : "Mod bundle.zip";
+  } else $("bundleName").value = "";
+  $("upGo").disabled = !S.queue.length || S.busy;
+  const total = S.queue.reduce((a, f) => a + f.size, 0);
+  $("upGo").textContent = S.queue.length ? "Post to channel (" + fmtSize(total) + ")" : "Post to channel";
+}
+function progress(txt, frac) { $("upProg").hidden = false; $("upProgTxt").textContent = txt; $("upBar").style.width = Math.round(frac * 100) + "%"; }
+
+$("upGo").onclick = async () => {
+  if (S.busy || !S.queue.length || !S.cur || !S.editor) return;
+  S.busy = true; drawQueue();
+  const chId = S.cur, note = $("upNote").value.trim(), version = $("upVer").value.trim();
+  const { zips, loose } = plan();
+  const items = zips.map((f) => ({ name: f.name, blob: f }));
+  try {
+    if (loose.length) {
+      if (!window.JSZip) throw { code: "nozip" };
+      progress("Zipping " + loose.length + (loose.length === 1 ? " file" : " files"), 0);
+      const z = new JSZip();
+      for (const f of loose) z.file(f.name, f);
+      items.push({ name: zipName($("bundleName").value.trim() || "Mod bundle.zip"), blob: await z.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 6 } }) });
+    }
+    const big = items.find((it) => it.blob.size > MAX);
+    if (big) throw { code: "big", name: big.name };
+    const records = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i], id = newId(), file = zipName(it.name);
+      const path = "files/" + id + "/" + slug(file);
+      progress("Uploading " + file + (items.length > 1 ? " (" + (i + 1) + " of " + items.length + ")" : ""), i / items.length);
+      const res = await api("/contents/" + path, { method: "PUT", body: JSON.stringify({ message: "Upload " + file, branch: GH.branch, content: await blobToB64(it.blob) }) });
+      records.push({ id, channel: chId, kind: "file", name: it.name.replace(/\.zip$/i, ""), file, path, sha: res.content.sha, version, note, size: it.blob.size, pinned: false, createdAt: Date.now() });
+    }
+    progress("Adding to the list", 0.98);
+    await mutate((d) => d.files.push(...records), "Post " + records.map((r) => r.file).join(", "));
+    progress("Done", 1);
+    toast((records.length === 1 ? "Posted " + records[0].file : "Posted " + records.length + " mods") + ". Downloads go live in about a minute.");
+    S.queue = []; $("upNote").value = ""; $("upVer").value = ""; $("bundleName").value = "";
+  } catch (e) {
+    toast(e && e.code === "big" ? "“" + e.name + "” is over 50 MB, too big for GitHub uploads. Post a link to it instead."
+      : e && e.code === "nozip" ? "The zipper didn't load. Zip the files yourself and drop the .zip."
+      : writeErr(e), true);
+  } finally {
+    S.busy = false; setTimeout(() => ($("upProg").hidden = true), 1200); drawQueue();
+  }
+};
+
+$("paneLink").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const u = safeUrl($("lkUrl").value.trim());
+  if (!u) return toast("Links must start with https://", true);
+  const name = $("lkName").value.trim(); if (!name || !S.cur) return;
+  const rec = { id: newId(), channel: S.cur, kind: "link", name, url: u, host: hostOf(u), version: $("lkVer").value.trim(), note: $("lkNote").value.trim(), pinned: false, createdAt: Date.now() };
+  try {
+    await mutate((d) => d.files.push(rec), "Post link " + name);
+    ["lkName", "lkUrl", "lkNote", "lkVer"].forEach((id) => ($(id).value = ""));
+    pending();
+  } catch (err) { toast(writeErr(err), true); }
+});
+
+let dragDepth = 0;
+document.addEventListener("dragenter", (e) => { if (!S.editor || !S.cur || S.gq || !e.dataTransfer?.types?.includes("Files")) return; dragDepth++; $("dragcover").hidden = false; });
+document.addEventListener("dragleave", () => { if (--dragDepth <= 0) { dragDepth = 0; $("dragcover").hidden = true; } });
+document.addEventListener("dragover", (e) => { if (S.editor) e.preventDefault(); });
+document.addEventListener("drop", (e) => { e.preventDefault(); dragDepth = 0; $("dragcover").hidden = true; if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files); });
+
+// ---------- owner sign-in ----------
+$("repoName").textContent = GH.owner + "/" + GH.repo;
+$("ownerBtn").onclick = () => {
+  if (S.editor) {
+    try { localStorage.removeItem(TOKEN_KEY); } catch {}
+    GH.token = null; S.editor = false; $("composer").hidden = true; render(); toast("Signed out");
+  } else { $("authModal").hidden = false; $("tokIn").value = ""; $("tokIn").focus(); }
+};
+$("authCancel").onclick = () => ($("authModal").hidden = true);
+$("authModal").addEventListener("click", (e) => { if (e.target === $("authModal")) $("authModal").hidden = true; });
+async function tryToken(tok, quiet) {
+  GH.token = tok;
+  try {
+    const r = await api("");
+    if (!r.permissions || !r.permissions.push) throw { status: 403 };
+    S.editor = true;
+    try { localStorage.setItem(TOKEN_KEY, tok); } catch {}
+    const { data } = await readRemote(); apply(data);
+    if (!quiet) toast("Signed in. You can post now.");
+    return true;
+  } catch (e) {
+    GH.token = null; S.editor = false;
+    if (!quiet) toast(e && e.status === 401 ? "GitHub didn't accept that token." : "That token can't write to " + GH.repo + ". Give it Contents: Read and write.", true);
+    else { try { localStorage.removeItem(TOKEN_KEY); } catch {} }
+    render(); return false;
+  }
+}
+$("authForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const tok = $("tokIn").value.trim(); if (!tok) return;
+  if (await tryToken(tok, false)) $("authModal").hidden = true;
+});
+
+// ---------- toolbar + search ----------
+$("q").addEventListener("input", (e) => { S.q = e.target.value.trim(); render(); });
+$("gq").addEventListener("input", (e) => { S.gq = e.target.value.trim(); S.editing = null; render(); });
+$("sort").onchange = (e) => { S.sort = e.target.value; render(); };
+$("kindSeg").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  S.kind = b.dataset.k; for (const x of $("kindSeg").children) x.setAttribute("aria-pressed", x === b); render();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) { e.preventDefault(); $("gq").focus(); }
+  if (e.key === "Escape") { $("modal").hidden = true; $("authModal").hidden = true; if (S.editing || S.confirming) { S.editing = null; S.confirming = null; render(); } }
+});
+
+// ---------- routing ----------
+function select(id) {
+  if (S.cur !== id) { S.cur = id; S.q = ""; $("q").value = ""; S.editing = null; S.confirming = null; S.queue = []; drawQueue(); $("composer").hidden = true; }
+  render();
+}
+function route() {
+  const m = /^#ch-(.+)$/.exec(location.hash);
+  const want = m && S.channels.find((c) => c.id === m[1]);
+  select(want ? want.id : (S.channels[0] && S.channels[0].id) || null);
+}
+addEventListener("hashchange", route);
+
+// ---------- boot ----------
+render();
+(async () => {
+  let saved = null;
+  try { saved = localStorage.getItem(TOKEN_KEY); } catch {}
+  if (saved && await tryToken(saved, true)) return;
+  try {
+    const r = await fetch("data/mods.json?t=" + Date.now(), { cache: "no-store" });
+    apply(r.ok ? await r.json() : { channels: [], files: [] });
+  } catch { S.loadErr = true; render(); }
+  setInterval(() => { if (!S.editing && !document.hidden) render(); }, 60000);
+})();
+})();
+</script>
+</body>
+</html>
