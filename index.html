@@ -506,7 +506,7 @@ function renderStats() {
     h("span", {}, h("b", { text: S.files.length }), " mods"),
     h("span", {}, h("b", { text: S.channels.length }), " channels"),
     h("span", {}, h("b", { text: S.files.reduce((a, f) => a + cnt(f), 0) }), " downloads"),
-    bytes ? h("span", {}, h("b", { text: fmtSize(bytes) }), " hosted") : null);
+    ...(bytes ? [h("span", {}, h("b", { text: fmtSize(bytes) }), " hosted")] : []));
 }
 function renderRail() {
   $("chanList").replaceChildren(...S.channels.map((c) => h("button", {
