@@ -61,6 +61,20 @@
       "pinned": false,
       "createdAt": 1797135256096,
       "updatedAt": 1797135269507
+    },
+    {
+      "id": "mxlbz69mh31ysy",
+      "channel": "mxlby61nusnefl",
+      "kind": "file",
+      "name": "DuoLabsTimeLinePLUS",
+      "file": "DuoLabsTimeLinePLUS.zip",
+      "path": "files/mxlbz69mh31ysy/DuoLabsTimeLinePLUS.zip",
+      "sha": "6f18af66a294db510af3cffe71c09d0ae19b8657",
+      "version": "v4.0",
+      "note": "Makes timeline work better with vehicles.",
+      "size": 40464,
+      "pinned": false,
+      "createdAt": 1797135334907
     }
   ]
 }
