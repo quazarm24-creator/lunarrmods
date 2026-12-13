@@ -6,6 +6,13 @@
       "desc": "Adds a cool mod menu to kord, and has working servers.",
       "color": "#5cc27b",
       "createdAt": 1797134716070
+    },
+    {
+      "id": "mxlbswczoqktvg",
+      "name": "Minecraft Mods",
+      "desc": "",
+      "color": "#5cc27b",
+      "createdAt": 1797135041167
     }
   ],
   "files": [
