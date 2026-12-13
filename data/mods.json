@@ -2,9 +2,9 @@
   "channels": [
     {
       "id": "mxlblxkr2ezz1p",
-      "name": "Kord Modded",
-      "desc": "",
-      "color": "#ffc93c",
+      "name": "Kord",
+      "desc": "Adds a cool mod menu to kord, and has working servers.",
+      "color": "#5cc27b",
       "createdAt": 1797134716070
     }
   ],
