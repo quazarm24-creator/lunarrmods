@@ -81,6 +81,10 @@ button { cursor: pointer; }
 main { padding-block: 28px 60px; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 .chead { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .chead .tile { width: 56px; height: 56px; border-radius: 16px; display: grid; place-items: center; font-family: var(--display); font-size: 28px; color: #10170f; flex: none; }
+.tile.img { background-size: cover; background-position: center; color: transparent; }
+.chead .tile.img { width: 72px; height: 72px; border-radius: 18px; }
+.imgpick { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.imgprev { width: 64px; height: 64px; border-radius: 14px; background: var(--panel-2) center / cover no-repeat; border: 1px solid var(--line); flex: none; display: grid; place-items: center; color: var(--faint); font-size: 12px; font-weight: 700; }
 .chead .txt { flex: 1; min-width: 200px; }
 .chead h2 { font-family: var(--display); font-weight: 400; font-size: clamp(2rem, 4vw, 2.8rem); line-height: 1.05; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
 .chead p { color: var(--muted); margin: 6px 0 0; max-width: 65ch; }
@@ -303,6 +307,14 @@ select.inp { width: auto; }
     <div class="field"><label for="mName">Name</label><input class="inp" id="mName" maxlength="40" required></div>
     <div class="field"><label for="mDesc">Description <small>(optional)</small></label><textarea class="inp" id="mDesc" maxlength="300" placeholder="What goes in this channel"></textarea></div>
     <div class="field"><label>Color</label><div class="swatches" id="mSw"></div></div>
+    <div class="field"><label>Image <small>(optional)</small></label>
+      <div class="imgpick">
+        <span class="imgprev" id="mImgPrev">None</span>
+        <div class="actions"><button class="btn sm" type="button" id="mImgPick">Choose image</button><button class="btn sm bad" type="button" id="mImgRemove" hidden>Remove</button></div>
+        <input type="file" id="mImgIn" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+      </div>
+      <small>Shows beside the channel name. It gets cropped to a square.</small>
+    </div>
     <div class="actions"><button class="btn yel" type="submit">Save</button><button class="btn" type="button" id="mCancel">Cancel</button></div>
   </form>
 </div>
@@ -344,7 +356,7 @@ const S = {
   db: true, editor: false, owner: false,
   channels: [], files: [], counts: {}, countReq: new Set(), chLoaded: false, loadErr: false,
   cur: null, q: "", gq: "", kind: "all", sort: "new",
-  queue: [], busy: false, editing: null, confirming: null, sharing: null, modalFor: null, modalColor: COLORS[0], slow: false,
+  queue: [], busy: false, editing: null, confirming: null, sharing: null, modalFor: null, modalColor: COLORS[0], modalImg: { mode: "keep" }, localImg: {}, slow: false,
 };
 
 function h(tag, props, ...kids) {
@@ -512,7 +524,7 @@ function renderRail() {
   $("chanList").replaceChildren(...S.channels.map((c) => h("button", {
     class: "chan", "aria-current": c.id === S.cur ? "true" : "false",
     onclick: () => { S.gq = ""; $("gq").value = ""; location.hash = "ch-" + c.id; if (location.hash === "#ch-" + c.id) select(c.id); },
-  }, h("span", { class: "tile", style: "background:" + (c.color || COLORS[0]), text: initial(c.name) }),
+  }, tileEl(c),
      h("span", { class: "nm", text: c.name || "Untitled" }),
      h("span", { class: "ct", text: filesIn(c.id).length }))));
   $("newChanBtn").hidden = !S.editor || !$("newChanForm").hidden;
@@ -557,7 +569,7 @@ function render() {
   const fs = filesIn(ch.id);
   const bytes = fs.reduce((a, f) => a + (f.size || 0), 0);
   head.replaceChildren(h("div", { class: "chead" },
-    h("span", { class: "tile", style: "background:" + (ch.color || COLORS[0]), text: initial(ch.name) }),
+    tileEl(ch),
     h("div", { class: "txt" },
       h("h2", { text: ch.name }),
       ch.desc ? h("p", { text: ch.desc }) : null,
@@ -679,14 +691,58 @@ async function deleteChannel(ch) {
   try {
     await mutate((d) => { d.channels = d.channels.filter((c) => c.id !== ch.id); d.files = d.files.filter((y) => y.channel !== ch.id); }, "Delete channel " + ch.name);
     for (const f of gone) if (f.kind === "file") await removePath(f.path, f.sha).catch(() => {});
+    if (ch.image) await removePath(ch.image, ch.imageSha).catch(() => {});
     location.hash = "";
     route();
     toast("Deleted " + ch.name);
   } catch (e) { toast(writeErr(e), true); }
 }
 
+// ---------- channel images ----------
+function tileEl(c) {
+  const src = imgSrc(c);
+  return h("span", { class: "tile" + (src ? " img" : ""), "aria-hidden": "true",
+    style: "background-color:" + (c.color || COLORS[0]) + (src ? ";background-image:url(\"" + src + "\")" : ""),
+    text: src ? "" : initial(c.name) });
+}
+// Crop to a centered square and shrink to 512px so it loads fast. Small GIFs stay animated.
+async function prepImage(file) {
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new Error("type");
+  if (file.type === "image/gif" && file.size <= 2 * 1048576) return { blob: file, type: "image/gif", ext: "gif" };
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const side = Math.min(img.naturalWidth, img.naturalHeight), out = Math.min(512, side);
+    const cv = document.createElement("canvas"); cv.width = cv.height = out;
+    cv.getContext("2d").drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, out, out);
+    let blob = await new Promise((r) => cv.toBlob(r, "image/webp", 0.88));
+    if (!blob || blob.type !== "image/webp") blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+    return { blob, type: blob.type, ext: blob.type === "image/webp" ? "webp" : "png" };
+  } finally { URL.revokeObjectURL(url); }
+}
+function drawImgPick(src) {
+  const p = $("mImgPrev");
+  p.style.backgroundImage = src ? "url(\"" + src + "\")" : "";
+  p.textContent = src ? "" : "None";
+  $("mImgRemove").hidden = !src;
+  $("mImgPick").textContent = src ? "Change image" : "Choose image";
+}
+$("mImgPick").onclick = () => $("mImgIn").click();
+$("mImgIn").onchange = async (e) => {
+  const file = e.target.files[0]; e.target.value = "";
+  if (!file) return;
+  try {
+    const img = await prepImage(file);
+    if (S.modalImg.preview) URL.revokeObjectURL(S.modalImg.preview);
+    S.modalImg = { mode: "new", ...img, preview: URL.createObjectURL(img.blob) };
+    drawImgPick(S.modalImg.preview);
+  } catch { toast("Pick a PNG, JPG, WebP or GIF image.", true); }
+};
+$("mImgRemove").onclick = () => { S.modalImg = { mode: "remove" }; drawImgPick(null); };
+
 function openModal(ch) {
   S.modalFor = ch.id; S.modalColor = ch.color || COLORS[0];
+  S.modalImg = { mode: "keep" }; drawImgPick(imgSrc(ch));
   $("mName").value = ch.name || ""; $("mDesc").value = ch.desc || "";
   drawSwatches(); $("modal").hidden = false; $("mName").focus();
 }
@@ -699,10 +755,30 @@ $("modalForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const name = $("mName").value.trim(); if (!name) return;
   $("modal").hidden = true;
-  const id = S.modalFor, desc = $("mDesc").value.trim(), color = S.modalColor;
-  try { await mutate((d) => { const c = d.channels.find((x) => x.id === id); if (c) Object.assign(c, { name, desc, color }); }, "Edit channel " + name); pending(); }
-  catch (err) { toast(writeErr(err), true); }
+  const id = S.modalFor, desc = $("mDesc").value.trim(), color = S.modalColor, img = S.modalImg;
+  const old = S.channels.find((c) => c.id === id) || {};
+  try {
+    let up = null;
+    if (img.mode === "new") {
+      progressToast("Uploading image…");
+      const path = "images/" + id + "-" + Date.now().toString(36) + "." + img.ext;
+      const res = await api("/contents/" + path, { method: "PUT", body: JSON.stringify({ message: "Channel image for " + name, branch: GH.branch, content: await blobToB64(img.blob) }) });
+      up = { image: path, imageSha: res.content.sha };
+      S.localImg[id] = img.preview; // show it now; GitHub Pages serves it about a minute later
+    }
+    await mutate((d) => {
+      const c = d.channels.find((x) => x.id === id); if (!c) return;
+      Object.assign(c, { name, desc, color });
+      if (up) Object.assign(c, up);
+      if (img.mode === "remove") { delete c.image; delete c.imageSha; }
+    }, "Edit channel " + name);
+    if (img.mode === "remove") delete S.localImg[id];
+    if (img.mode !== "keep" && old.image) removePath(old.image, old.imageSha).catch(() => {});
+    render(); pending();
+  } catch (err) { toast(writeErr(err), true); }
 });
+const progressToast = (m) => toast(m);
+const imgSrc = (c) => S.localImg[c.id] || (typeof c.image === "string" && /^images\/[A-Za-z0-9._-]+$/.test(c.image) ? c.image : null);
 
 $("newChanBtn").onclick = () => { $("newChanForm").hidden = false; $("newChanBtn").hidden = true; $("newChanName").focus(); };
 $("newChanCancel").onclick = () => { $("newChanForm").hidden = true; $("newChanBtn").hidden = !S.editor; };
