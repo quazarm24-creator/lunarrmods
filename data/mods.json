@@ -1,4 +1,12 @@
 {
-  "channels": [],
+  "channels": [
+    {
+      "id": "mxlblxkr2ezz1p",
+      "name": "Kord Modded",
+      "desc": "",
+      "color": "#ffc93c",
+      "createdAt": 1797134716070
+    }
+  ],
   "files": []
 }
