@@ -1,4 +1,4 @@
-# Mod Drop
+# LunarrMods
 
 Pick a channel, grab a file. Live at https://quazarm24-creator.github.io/mod-drop/
 
