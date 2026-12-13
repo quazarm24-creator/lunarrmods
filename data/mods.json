@@ -49,10 +49,11 @@
       "name": "War of the worlds tripods.",
       "url": "https://gofile.io/d/932iCGds",
       "host": "gofile.io",
-      "version": "",
+      "version": "v4.7",
       "note": "only works on fabric.",
       "pinned": false,
-      "createdAt": 1797135256096
+      "createdAt": 1797135256096,
+      "updatedAt": 1797135269507
     }
   ]
 }
