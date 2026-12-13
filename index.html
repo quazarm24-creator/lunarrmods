@@ -287,6 +287,7 @@ select.inp { width: auto; }
       </div>
       <select class="inp" id="sort" aria-label="Sort">
         <option value="new">Newest</option>
+        <option value="dl">Most downloaded</option>
         <option value="az">A to Z</option>
       </select>
     </section>
@@ -340,7 +341,7 @@ const GH = (() => {
 
 const S = {
   db: true, editor: false, owner: false,
-  channels: [], files: [], chLoaded: false, loadErr: false,
+  channels: [], files: [], counts: {}, countReq: new Set(), chLoaded: false, loadErr: false,
   cur: null, q: "", gq: "", kind: "all", sort: "new",
   queue: [], busy: false, editing: null, confirming: null, sharing: null, modalFor: null, modalColor: COLORS[0], slow: false,
 };
@@ -445,6 +446,43 @@ function apply(data) {
   S.files = data.files || [];
   S.chLoaded = true;
   route();
+  loadCounts();
+}
+
+// ---------- download counts (Abacus counter service; GitHub Pages can't store them) ----------
+const COUNTER = "https://abacus.jasoncameron.dev";
+const NS = ("moddrop-" + GH.owner + "-" + GH.repo).replace(/[^A-Za-z0-9_.-]/g, "-").slice(0, 64);
+const COUNTED_KEY = "moddrop.counted";
+const ckey = (f) => "f-" + String(f.id).replace(/[^A-Za-z0-9_.-]/g, "-").slice(0, 60);
+const cnt = (f) => S.counts[f.id] || 0;
+const dlText = (n) => n + (n === 1 ? " download" : " downloads");
+async function loadCounts() {
+  const todo = S.files.filter((f) => !(f.id in S.counts) && !S.countReq.has(f.id));
+  if (!todo.length) return;
+  todo.forEach((f) => S.countReq.add(f.id));
+  let i = 0;
+  const worker = async () => {
+    while (i < todo.length) {
+      const f = todo[i++];
+      try {
+        const r = await fetch(COUNTER + "/get/" + NS + "/" + ckey(f), { cache: "no-store" });
+        const j = await r.json();
+        S.counts[f.id] = typeof j.value === "number" ? j.value : 0;
+      } catch { S.countReq.delete(f.id); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (!S.editing) render();
+}
+function countDl(f) {
+  let done = [];
+  try { done = JSON.parse(localStorage.getItem(COUNTED_KEY) || "[]"); } catch {}
+  if (done.includes(f.id)) return; // one count per browser per mod
+  S.counts[f.id] = cnt(f) + 1; render();
+  fetch(COUNTER + "/hit/" + NS + "/" + ckey(f), { cache: "no-store", keepalive: true })
+    .then((r) => r.json()).then((j) => { if (typeof j.value === "number") { S.counts[f.id] = j.value; if (!S.editing) render(); } })
+    .catch(() => {});
+  try { done.push(f.id); localStorage.setItem(COUNTED_KEY, JSON.stringify(done.slice(-500))); } catch {}
 }
 const pending = () => toast("Saved. The public site catches up in about a minute.");
 
@@ -453,6 +491,7 @@ function filesIn(chId) { return S.files.filter((f) => f.channel === chId); }
 function sortFiles(list) {
   const by = {
     new: (a, b) => (b.createdAt || 0) - (a.createdAt || 0),
+    dl: (a, b) => cnt(b) - cnt(a) || (b.createdAt || 0) - (a.createdAt || 0),
     az: (a, b) => (a.name || "").localeCompare(b.name || ""),
   }[S.sort] || ((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   return list.slice().sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || by(a, b));
@@ -465,6 +504,7 @@ function renderStats() {
   $("stats").replaceChildren(
     h("span", {}, h("b", { text: S.files.length }), " mods"),
     h("span", {}, h("b", { text: S.channels.length }), " channels"),
+    h("span", {}, h("b", { text: S.files.reduce((a, f) => a + cnt(f), 0) }), " downloads"),
     bytes ? h("span", {}, h("b", { text: fmtSize(bytes) }), " hosted") : null);
 }
 function renderRail() {
@@ -520,7 +560,7 @@ function render() {
     h("div", { class: "txt" },
       h("h2", { text: ch.name }),
       ch.desc ? h("p", { text: ch.desc }) : null,
-      h("div", { class: "meta", text: [fs.length + (fs.length === 1 ? " mod" : " mods"), bytes ? fmtSize(bytes) + " hosted" : ""].filter(Boolean).join("  ·  ") })),
+      h("div", { class: "meta", text: [fs.length + (fs.length === 1 ? " mod" : " mods"), bytes ? fmtSize(bytes) + " hosted" : "", dlText(fs.reduce((a, f) => a + cnt(f), 0))].filter(Boolean).join("  ·  ") })),
     h("div", { class: "actions" },
       h("button", { class: "btn", onclick: () => { S.sharing = S.sharing === ch.id ? null : ch.id; render(); } }, S.sharing === ch.id ? "Hide link" : "Channel link"),
       S.editor ? h("button", { class: "btn yel", onclick: () => { $("composer").hidden = !$("composer").hidden; render(); } }, $("composer").hidden ? "+ Add mod" : "Close") : null,
@@ -568,8 +608,8 @@ function card(f) {
   const el = h("article", { class: "card" + (f.pinned ? " pinned" : "") });
   const url = f.kind === "link" ? safeUrl(f.url) : null;
   const dlBtn = f.kind === "link"
-    ? (url ? h("a", { class: "btn go", href: url, target: "_blank", rel: "noopener noreferrer" }, "Open on " + (f.host || hostOf(url)) + " ↗") : h("span", { class: "pill", text: "Bad link" }))
-    : h("a", { class: "btn go", href: f.path, download: f.file || zipName(f.name) }, "Download");
+    ? (url ? h("a", { class: "btn go", href: url, target: "_blank", rel: "noopener noreferrer", onclick: () => countDl(f) }, "Open on " + (f.host || hostOf(url)) + " ↗") : h("span", { class: "pill", text: "Bad link" }))
+    : h("a", { class: "btn go", href: f.path, download: f.file || zipName(f.name), onclick: () => countDl(f) }, "Download");
   const tools = S.editor ? [
     h("button", { class: "btn sm", onclick: () => patch(f, { pinned: !f.pinned }) }, f.pinned ? "Unpin" : "Pin"),
     h("button", { class: "btn sm", onclick: () => { S.editing = f.id; S.confirming = null; editForm(el, f); } }, "Edit"),
@@ -585,7 +625,8 @@ function card(f) {
       f.note ? h("p", { class: "note", text: f.note }) : null,
       h("div", { class: "meta" },
         f.kind === "link" ? h("span", { text: f.host || hostOf(f.url) }) : h("span", { text: fmtSize(f.size) }),
-        h("span", { text: fmtDate(f.createdAt), title: f.createdAt ? new Date(f.createdAt).toLocaleString() : "" }))),
+        h("span", { text: fmtDate(f.createdAt), title: f.createdAt ? new Date(f.createdAt).toLocaleString() : "" }),
+        h("span", { text: dlText(cnt(f)) }))),
     h("div", { class: "acts" }, dlBtn, ...tools));
   if (S.confirming === "f:" + f.id) {
     el.append(h("div", { class: "confirmrow" },
